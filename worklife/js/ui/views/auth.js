@@ -23,7 +23,7 @@ export function authView(app) {
     const pillar = (ic, t, d) => h('div', { class: 'pillar' }, h('span', { style: { color: '#8b97ff' } }, icon(ic, 22)), h('div', null, h('strong', null, t), h('div', { style: { opacity: 0.75, fontSize: '13px' } }, d)));
     clear(app.root).appendChild(h('div', { class: 'auth' },
       h('section', { class: 'auth-art', style: { padding: '48px', display: 'flex', flexDirection: 'column', gap: '28px', justifyContent: 'center' } },
-        h('div', { class: 'brand', style: { padding: 0 } }, h('div', { class: 'brand-mark' }, 'W'), h('div', null, 'WORKLIFE', h('small', { style: { color: '#9aa3b5' } }, 'Real Life Job Simulator'))),
+        h('div', { class: 'brand', style: { padding: 0 } }, h('div', { class: 'brand-mark' }, h('img', { src: 'img/logo-64.png', alt: '' })), h('div', null, 'WORKLIFE', h('small', { style: { color: '#9aa3b5' } }, 'Real Life Job Simulator'))),
         h('h1', null, 'Tu vida profesional empieza el lunes a las 9:00.'),
         h('p', { style: { opacity: 0.8, maxWidth: '34em', fontSize: '15px' } }, 'Ficha, abre el correo, prioriza, registra asientos, concilia el banco, atiende a clientes y a tu jefa. Equivócate, aprende y asciende. Un simulador laboral realista y educativo basado en la normativa española.'),
         h('div', { class: 'pillars' }, pillar('office', 'Simular', 'Jornadas con correos, tareas, reuniones, incidencias y consecuencias reales.'), pillar('brain', 'Enseñar', 'Cada error se corrige en la propia oficina, con explicación y repaso programado.'), pillar('trending', 'Evolucionar', 'Ascensos con prueba, cambio de empresa, reputación y certificados internos.'))),
@@ -48,7 +48,7 @@ export function onboardingView(app) {
   let step = 0;
   const data = { displayName: s.profile.displayName, city: s.profile.city || 'Valencia', studies: s.profile.studies || '', bio: s.profile.bio || '', avatarHue: s.profile.avatarHue ?? 210, professionId: null };
   const wrap = (body, foot) => clear(app.root).appendChild(h('div', { style: { maxWidth: '980px', margin: '0 auto', padding: '32px 18px 60px' } },
-    h('div', { class: 'row between', style: { marginBottom: '22px' } }, h('div', { class: 'brand', style: { padding: 0 } }, h('div', { class: 'brand-mark' }, 'W'), h('div', null, 'WORKLIFE', h('small', null, 'Incorporación'))),
+    h('div', { class: 'row between', style: { marginBottom: '22px' } }, h('div', { class: 'brand', style: { padding: 0 } }, h('div', { class: 'brand-mark' }, h('img', { src: 'img/logo-64.png', alt: '' })), h('div', null, 'WORKLIFE', h('small', null, 'Incorporación'))),
       h('div', { class: 'row small muted' }, ['Perfil', 'Profesión', 'Empresa'].map((t, i) => h('span', { class: 'badge ' + (i === step ? 'accent' : i < step ? 'success' : '') }, `${i + 1}. ${t}`)))),
     h('div', { class: 'card pad-lg fade-in stack-lg' }, body, h('div', { class: 'row between' }, foot))));
   const steps = [

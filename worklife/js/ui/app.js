@@ -78,7 +78,7 @@ function renderShell(app, current, fill) {
   const navBtn = (n) => h('button', { class: 'nav-item', 'aria-current': current === n.id ? 'page' : null, onclick: () => app.navigate(n.id) }, icon(n.icon, 18), n.label, counts[n.id] ? h('span', { class: 'badge count' }, counts[n.id]) : null);
   const wd = s.workday;
   const sidebar = h('aside', { class: 'sidebar', 'aria-label': 'Navegación principal' },
-    h('div', { class: 'brand' }, h('div', { class: 'brand-mark' }, 'W'), h('div', null, 'WORKLIFE', h('small', null, 'Real Life Job Simulator'))),
+    h('div', { class: 'brand' }, h('div', { class: 'brand-mark' }, h('img', { src: 'img/logo-64.png', alt: '' })), h('div', null, 'WORKLIFE', h('small', null, 'Real Life Job Simulator'))),
     NAV.map(navBtn),
     h('div', { class: 'divider' }),
     EXTRA_NAV.map(navBtn),

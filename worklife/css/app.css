@@ -291,3 +291,16 @@ textarea.input { height: auto; min-height: 160px; padding: 11px 12px; resize: ve
 .ladder .step:not(:last-child)::after { content: ''; position: absolute; left: 6px; top: 26px; bottom: -8px; width: 2px; background: var(--border2); }
 .lesson-body { white-space: pre-wrap; line-height: 1.7; }
 kbd { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border: 1px solid var(--border2); border-bottom-width: 2px; border-radius: 5px; background: var(--surface2); }
+
+/* ---------- Intros de arranque ---------- */
+.intro { position: fixed; inset: 0; z-index: 9999; background: #000; overflow: hidden; transition: opacity .45s ease; }
+.intro.out { opacity: 0; pointer-events: none; }
+.intro-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.intro-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.intro-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.intro-fill { position: absolute; border-radius: 999px; background: linear-gradient(90deg, #00b0ff 0%, #00b3ff 78%, #3ccbff 100%); box-shadow: 0 0 14px rgba(0, 179, 255, .55), 6px 0 18px rgba(0, 179, 255, .35); }
+.intro-pct { position: absolute; transform: translateY(-50%); color: #fff; font: 700 40px/1 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; letter-spacing: -.01em; white-space: nowrap; }
+
+/* Logo */
+.brand-mark { background: none; box-shadow: none; overflow: hidden; }
+.brand-mark img { width: 100%; height: 100%; display: block; }

@@ -1,5 +1,5 @@
 // Service worker: red primero (siempre la versión más reciente) con copia en caché para uso sin conexión.
-const CACHE = 'worklife-v1';
+const CACHE = 'worklife-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {
