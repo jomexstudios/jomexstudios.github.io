@@ -4,7 +4,7 @@ export function h(tag, props, ...children) {
   if (props) for (const [k, v] of Object.entries(props)) {
     if (v == null || v === false) continue;
     if (k === 'class') el.className = v;
-    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k === 'style' && typeof v === 'object') { for (const [sk, sv] of Object.entries(v)) { if (sv == null) continue; if (sk.startsWith('--')) el.style.setProperty(sk, sv); else el.style[sk] = sv; } }
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
     else if (k === 'html') el.innerHTML = v;
     else if (k in el && typeof v !== 'string') el[k] = v;
@@ -71,6 +71,7 @@ export function toast(text, { kind = 'info', title, timeout = 4200, iconName } =
   const color = { success: 'var(--success)', warning: 'var(--warning)', danger: 'var(--danger)', info: 'var(--accent)' }[kind];
   const t = h('div', { class: 'toast' }, h('span', { style: { color, marginTop: '1px' } }, icon(iconName || ({ success: 'check', warning: 'alert', danger: 'alert', info: 'info' }[kind]), 18)), h('div', { class: 'grow' }, title ? h('div', { style: { fontWeight: 650 } }, title) : null, h('div', { class: title ? 'text2' : '' }, text)));
   toastRoot.appendChild(t);
+  while (toastRoot.children.length > 3) toastRoot.firstChild.remove();
   setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 260); }, timeout);
 }
 
