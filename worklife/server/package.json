@@ -1,0 +1,17 @@
+{
+  "name": "worklife-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend de WORKLIFE: autenticación, pasarela IA multi-proveedor con control de costes y ranking con jornadas reproducidas y validadas.",
+  "type": "module",
+  "main": "server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "openai": "latest"
+  }
+}

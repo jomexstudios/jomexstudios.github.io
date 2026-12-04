@@ -13,6 +13,7 @@ import { academyView } from './ui/views/academy.js';
 import { practiceView } from './ui/views/practice.js';
 import { settingsView } from './ui/views/settings.js';
 import { h } from './ui/dom.js';
+import { createOnline } from './online/online.js';
 
 const adapter = new LocalStorageAdapter();
 const store = createStore(adapter);
@@ -21,6 +22,7 @@ const ai = createAI(() => store.state?.settings.ai, () => adapter.get('remoteTok
 
 const views = { auth: authView, onboarding: onboardingView, oficina: officeView, carrera: careerView, empleos: jobsView, ranking: rankingView, academia: academyView, libre: practiceView, ajustes: settingsView };
 const app = createApp({ root: document.getElementById('app'), store, auth, ai, views });
+app.online = createOnline(adapter, () => store.state?.settings.ai.endpoint);
 window.__worklife = app; // útil para depuración y pruebas automatizadas
 
 const session = auth.current();

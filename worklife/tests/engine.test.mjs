@@ -10,6 +10,8 @@ import { isValidCif } from '../js/data/companies.js';
 import { solve } from './solver.mjs';
 import { performanceIndex } from '../js/rankings/rankings.js';
 import { listOffers } from '../js/market/jobs.js';
+import { perform, startDay, dayLog, replayDay, plausibility } from '../js/engine/replay.js';
+import { deepClone } from '../js/core/util.js';
 
 let failures = 0;
 const t = (name, fn) => { try { fn(); console.log('✓', name); } catch (e) { failures++; console.error('✗', name, '\n ', e.stack || e); } };
@@ -101,6 +103,48 @@ t('continuidad: correos sin responder generan reclamación al día siguiente', (
   const hasFollow = pend.includes('followup_unanswered') ? wd2.emails.some((e) => e.followupOf) : true;
   assert.ok(hasFollow, 'debe aparecer el seguimiento');
   assert.ok(wd2.tasks.length >= 3);
+});
+
+// 3. Anti-manipulación: la jornada se reproduce en el servidor con el mismo motor y da la misma nota.
+function playLogged(save, k) {
+  const wd = startDay(save);
+  let fake = Date.now();
+  const P = (type, ...args) => { const real = Date.now; Date.now = () => (fake += 45000); try { return perform(save, type, ...args); } finally { Date.now = real; } };
+  let guard = 0;
+  while (guard++ < 200) {
+    for (const i of wd.incidents.filter((x) => x.triggered && !x.resolved)) P('resolveIncident', i.id, i.options ? i.options[guard % i.options.length].id : undefined);
+    for (const e of wd.emails.filter((x) => x.at <= wd.clock && !x.read)) P('openEmail', e.id);
+    for (const e of wd.emails.filter((x) => x.at <= wd.clock && x.requiresReply && !x.replied)) P('replyEmail', e.id, guard % 2 ? { optionId: e.reply.options[0].id } : { text: 'Buenos días, le confirmo que lo reviso hoy mismo y le respondo antes de las cinco con los datos. Un saludo.' });
+    for (const m of wd.meetings.filter((x) => x.status === 'scheduled' && x.at <= wd.clock + 20)) P('attendMeeting', m.id, m.decision.options[0].id);
+    for (const c of wd.conversations.filter((x) => x.status === 'active')) P('chatChoose', c.id, 0);
+    for (const c of wd.corrections.filter((x) => !x.seen)) P('ackCorrection', c.id);
+    const next = wd.tasks.filter((x) => x.status === 'pending' && x.availableAt <= wd.clock)[0];
+    if (wd.clock >= wd.endClock - 10) break;
+    if (!next) { P('routineWork'); continue; }
+    P('startTask', next.id);
+    P('submitTask', next.id, solve(next.exercise, { wrong: (guard + k) % 3 === 0 }));
+  }
+  const log = deepClone(dayLog(save));
+  log.clockOutAt = fake + 1000;
+  const real = Date.now; Date.now = () => log.clockOutAt;
+  const report = clockOut(save);
+  Date.now = real;
+  return { log, report };
+}
+t('reproducción de jornadas: el servidor obtiene la misma evaluación y detecta manipulaciones', () => {
+  const save = newSave('u_replay', { displayName: 'Rita Replay' });
+  hire(save, { companyId: 'levantia', professionId: 'administracion', levelIndex: 0 });
+  for (let k = 0; k < 3; k++) {
+    const { log, report } = playLogged(save, k);
+    const again = replayDay(JSON.parse(JSON.stringify(log)));
+    assert.equal(again.evaluation.score, report.evaluation.score, `jornada ${report.n}: la reproducción coincide`);
+    assert.deepEqual(plausibility(log), []);
+    const sub = log.actions.find((a) => a.type === 'submitTask' && a.args[1]);
+    const tampered = JSON.parse(JSON.stringify(log));
+    tampered.actions = tampered.actions.filter((a) => a !== tampered.actions[log.actions.indexOf(sub)]);
+    const t2 = replayDay(tampered);
+    assert.notEqual(JSON.stringify(t2.tasks), JSON.stringify(report.tasks), 'alterar el registro cambia el resultado');
+  }
 });
 
 if (failures) { console.error(`\n${failures} test(s) fallidos`); process.exit(1); } else console.log('\nTodos los tests superados');

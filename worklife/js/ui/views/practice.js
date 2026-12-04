@@ -16,7 +16,7 @@ export function practiceRunner(app, task, { source = 'modo libre', courseId, onN
   const box = h('div');
   const draw = () => {
     const ws = taskWorkspace(task, {
-      practice: true, help: task._help, fixed: task._fixed || [], submitLabel: 'Comprobar',
+      app, practice: true, help: task._help, fixed: task._fixed || [], submitLabel: 'Comprobar',
       onHelp: () => { task.helpUsed = true; task._help = { mentor: { name: 'Tu mentor', hue: 30, initials: 'M' }, hint: task.explanation.procedure.slice(0, Math.max(1, Math.ceil(task.explanation.procedure.length / 2))) }; draw(); },
       onSubmit: (answer) => {
         let out;

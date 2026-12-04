@@ -78,7 +78,21 @@ proteger los rankings frente a manipulación).
    departamento ya existen para las 12 categorías).
 4. Añadir conceptos didácticos en `js/data/concepts.js` (para el historial de errores y la repetición).
 
-Cada plantilla sigue el contrato documentado en `js/engine/scenario.js`.
+Contrato de una plantilla (`generate(rng, ctx)` devuelve el escenario):
+
+```js
+{ id, profession: 'contabilidad' | 'administracion' | '*', skill, format, difficulty: [min, max], weight, minLevel, once,
+  concepts: [...], title, estimate, department,
+  generate(rng, ctx) → { title, brief, context, problem, objectives, constraints, documents, exercise,
+    explanation: { summary, procedure: [...], norma }, priority, deadline, mandatory,
+    origin: { kind: 'email' | 'assign' | 'call' | 'chat' | 'event', from, subject, body },
+    onFail: { kind: 'peer_detects' | 'mentor_review' | 'boss_meeting' | 'supplier_later' | 'client_later', party },
+    effects: { [opción]: { relation, flag, pending, stat } } } }
+```
+
+Formatos de ejercicio con validador determinista: `journal` (asiento), `form` (cálculos/modelos),
+`audit` (revisión de documentos), `reconcile` (conciliación), `classify`, `order` (priorización con varias
+soluciones válidas), `select` (selección con restricciones), `compose` (redacción con rúbrica) y `decision`.
 
 ## 4. Integración de IA
 
@@ -96,9 +110,11 @@ Aplicación → Backend seguro → Proveedor IA → Backend → Aplicación. Nun
 
 ## 5. Anti-manipulación de rankings
 
-- El cliente envía el **registro de la jornada** (semilla, plantillas, respuestas, tiempos), no la nota.
-- El servidor regenera la jornada con la misma semilla y **reejecuta los validadores**; si la nota no coincide
-  o los tiempos son imposibles, la jornada se rechaza.
+- Todas las acciones de la jornada pasan por `perform()` (`js/engine/replay.js`), que las anota con su instante.
+- El cliente envía el **registro de la jornada** (instantánea previa al fichaje + acciones), no la nota.
+- El servidor regenera la jornada con la misma semilla (identificadores deterministas) y **reejecuta el motor y
+  los validadores**; si la nota no coincide, los tiempos son imposibles o la jornada ya se envió, se rechaza.
+  Está cubierto por pruebas automáticas (`tests/engine.test.mjs`, `server/test.mjs`).
 - El índice de ranking pondera calidad y dificultad sobre las últimas jornadas (no suma jornadas), con factor
   de confianza mínimo.
 
@@ -109,3 +125,24 @@ Los contenidos se basan en el PGC (RD 1514/2007), la Ley 37/1992 del IVA, el Reg
 cambian con frecuencia (cotizaciones, MEI) se facilitan dentro del propio ejercicio como “datos del
 departamento laboral” para no depender de una fecha concreta. Los certificados de WORKLIFE son logros
 internos de la aplicación y **no son titulaciones oficiales**.
+
+## 7. Estructura de ficheros
+
+```
+worklife/
+├── index.html · manifest.webmanifest · sw.js · icon.svg
+├── css/app.css                  Sistema visual (oscuro/claro, responsive)
+├── js/main.js                   Arranque
+├── js/core/                     Store, almacenamiento, RNG, utilidades, eventos
+├── js/auth/                     LocalAuth / RemoteAuth
+├── js/data/                     Profesiones, empresas, conceptos, academia, narrativa, entrevistas
+├── js/data/content/             Paquetes de escenarios (contabilidad, administración, transversal)
+├── js/engine/                   Jornada, acciones, ciclo de vida, práctica, reproducción
+├── js/evaluation/               Validadores, evaluación de jornada, protocolo de corrección
+├── js/progression/              Carrera, economía, habilidades, logros
+├── js/market/ · js/rankings/    Portal de empleo · rankings
+├── js/ai/ · js/online/          Cliente IA (solo backend) · cuenta y ranking online
+├── js/ui/                       Shell, documentos, widgets de ejercicios, gráficos, vistas
+├── server/                      Backend (auth, pasarela IA, ranking validado)
+└── tests/                       Pruebas del motor (node tests/engine.test.mjs)
+```

@@ -14,7 +14,9 @@ export const HARD_END = 1110;   // 18:30
 export const TIME_FACTOR = 2;
 
 let seq = 0;
-const nid = (p) => `${p}${++seq}_${Math.floor(Math.random() * 1e6).toString(36)}`;
+// Identificadores deterministas dentro de una jornada (necesario para reproducirla en el servidor).
+let idSpace = 'x';
+const nid = (p) => `${p}${idSpace}${++seq}`;
 
 // Instancia una plantilla en una tarea concreta.
 export function instantiate(template, ctx, rng, extra = {}) {
@@ -63,6 +65,7 @@ export function generateWorkday(save, { mode = 'career' } = {}) {
   const n = save.career.totalDays + 1;
   const seed = hashString(`${save.userId}:${save.career.companyId}:${n}:${save.career.levelIndex}`);
   const rng = createRng(seed);
+  seq = 0; idSpace = `d${n}_`;
   const ctx = buildContext(save, { n, rng });
   const wd = {
     n, seed, mode, companyId: ctx.company.id, professionId: ctx.profession.id, levelIndex: ctx.levelIndex, difficulty: ctx.difficulty, dateISO: ctx.date.toISOString(),
@@ -202,6 +205,7 @@ function attachmentName(d, k) {
 // Tarea individual para modo libre / academia / repaso de un error concreto.
 export function generatePracticeTask(save, { templateId, professionId, difficulty, concept, seed }) {
   const rng = createRng(seed ?? Date.now());
+  idSpace = `p${Date.now().toString(36)}_`;
   const ctx = buildContext(save, { n: Math.max(1, save.career.totalDays + 1), rng, companyId: save.career.companyId || 'levantia', professionId, difficulty, levelIndex: Math.max(save.career.levelIndex, difficulty - 1) });
   let t = templateId ? getTemplate(templateId) : null;
   if (!t && concept) { const c = templatesByConcept(concept); t = c.find((x) => x.profession === professionId || x.profession === '*') || c[0]; }

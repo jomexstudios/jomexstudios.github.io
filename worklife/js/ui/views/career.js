@@ -10,6 +10,7 @@ import { promotionStatus, activeWarnings } from '../../progression/career.js';
 import { skillList } from '../../progression/skills.js';
 import { DIMENSIONS } from '../../evaluation/performance.js';
 import { eur, eur0, avg, seniorityStr } from '../../core/util.js';
+import { aiExplainButton } from '../ai-widgets.js';
 
 const TABS = [['resumen', 'Resumen'], ['evolucion', 'Mi evolución profesional'], ['historial', 'Historial y economía'], ['relaciones', 'Relaciones']];
 
@@ -103,6 +104,7 @@ function lessonModal(app, r) {
   const c = getConcept(r.concept);
   modal({ title: c.title, subtitle: `${r.category} · ${SKILLS[c.skill]?.name || ''}`, body: h('div', { class: 'stack' },
     c.levels.map((t, i) => h('div', { class: 'callout' + (i <= r.explanationLevel ? ' accent' : '') }, h('span', { class: 'badge' + (i <= r.explanationLevel ? ' accent' : '') }, ['Básica', 'Detallada', 'En profundidad'][i]), h('div', { class: 'small' }, i <= r.explanationLevel || r.corrected ? t : 'Se desbloquea si el error se repite o al pedir más detalle.'))),
+    aiExplainButton(app, { concept: r.concept, title: c.title, levels: c.levels, errors: r.history.slice(-3).flatMap((x) => x.details).slice(0, 5), repeated: r.occurrences > 1 }, 'Pedir una explicación personalizada (IA)'),
     h('h4', { class: 'muted' }, 'Historial'), h('div', { class: 'stack small' }, r.history.slice().reverse().map((x) => h('div', { class: 'error-line' }, h('span', { class: 'num muted', style: { flex: 'none' } }, `J${x.day}`), h('div', null, h('div', null, x.taskTitle || x.source, x.practice ? h('span', { class: 'badge', style: { marginLeft: '6px' } }, 'Práctica') : null, x.fixedOnSpot ? h('span', { class: 'badge success', style: { marginLeft: '6px' } }, 'Corregido en el momento') : null), x.details.map((d) => h('div', { class: 'text2' }, d))))))),
   foot: (close) => [r.explanationLevel < 2 ? h('button', { class: 'btn', onclick: () => { app.store.update((s) => { s.errors[r.concept].explanationLevel = Math.min(2, s.errors[r.concept].explanationLevel + 1); }); close(); lessonModal(app, app.save.errors[r.concept]); } }, 'Pedir explicación más detallada') : null, h('button', { class: 'btn primary', onclick: () => { close(); app.navigate('libre/concepto/' + r.concept); } }, 'Practicar ahora')] });
 }

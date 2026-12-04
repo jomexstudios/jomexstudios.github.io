@@ -9,7 +9,13 @@ export function rankingView(app, main, params) {
   const tab = params[0] || 'clasificacion';
   const boardId = app._board || 'global';
   const me = playerEntry(s, { name: s.profile.displayName });
-  const board = buildBoard(boardId, me, simulatedEntries());
+  const remote = app._remoteBoards?.[boardId];
+  if (app.online?.configured() && !app._remoteBoards?.[boardId] && !app._loadingBoard) {
+    app._loadingBoard = true;
+    app.online.board(boardId).then((r) => { app._loadingBoard = false; if (r?.entries) { app._remoteBoards = { ...(app._remoteBoards || {}), [boardId]: r.entries }; if (app.route.name === 'ranking') app.render(); } });
+  }
+  const others = remote ? remote.filter((e) => e.name !== s.profile.displayName || !app.online.connected()).map((e) => ({ ...e, simulated: false })) : simulatedEntries();
+  const board = buildBoard(boardId, me, others);
   const b = BOARDS.find((x) => x.id === boardId);
   const mine = board.find((e) => e.me);
   const certs = certificates(s);
@@ -23,7 +29,7 @@ export function rankingView(app, main, params) {
       h('div', { class: 'stack' },
         h('div', { class: 'card stack' }, h('div', { class: 'small muted' }, 'Tu posición'), h('div', { class: 'row' }, h('span', { style: { fontSize: '34px', fontWeight: 800 } }, `#${mine.rank}`), h('span', { class: 'muted' }, `de ${board.length}`)), h('div', { class: 'small text2' }, `${b.name}: ${fmt(mine.value, b)}`), me.days < 5 ? h('div', { class: 'tiny muted' }, `Factor de confianza: tu índice alcanza su valor completo a partir de 5 jornadas (llevas ${me.days}).`) : null),
         h('div', { class: 'callout small' }, icon('shield', 18), h('div', null, h('strong', null, 'Ranking justo. '), 'El índice premia la calidad ponderada por dificultad en tus últimas jornadas, no las horas jugadas. Con el backend activado, el servidor reevalúa cada jornada con el mismo motor para evitar manipulaciones.')),
-        h('div', { class: 'callout small' }, icon('info', 18), h('div', null, 'Mientras no haya conexión a un servidor de rankings, compites contra profesionales simulados (marcados como tales).'))))
+        remote ? h('div', { class: 'callout success small' }, icon('shield', 18), h('div', null, 'Ranking online: solo incluye jornadas validadas por el servidor.')) : h('div', { class: 'callout small' }, icon('info', 18), h('div', null, 'Mientras no haya conexión a un servidor de rankings, compites contra profesionales simulados (marcados como tales).'))))
     : tab === 'logros' ? h('div', { class: 'grid g3' }, ACHIEVEMENTS.map((a) => { const got = s.achievements[a.id]; return h('div', { class: 'ach' + (got ? '' : ' locked') }, h('div', { class: 'ic ' + a.tier }, icon(a.icon, 20)), h('div', { class: 'grow' }, h('div', { style: { fontWeight: 650 } }, a.name), h('div', { class: 'tiny muted' }, a.desc), got ? h('div', { class: 'tiny', style: { color: 'var(--success)' } }, `Conseguido en la jornada ${got.day}`) : null), h('span', { class: 'badge' }, a.tier)); }))
     : h('div', { class: 'stack' }, h('div', { class: 'callout' }, icon('info', 18), h('div', { class: 'small' }, h('strong', null, 'Certificados internos de WORKLIFE. '), 'Acreditan tu dominio demostrado dentro del simulador (nivel y número de casos resueltos). No son titulaciones oficiales ni tienen validez académica o profesional.')),
       certs.length ? h('div', { class: 'grid g3' }, certs.map((c) => h('div', { class: 'cert ' + c.tier.id }, h('div', { class: 'seal' }, c.tier.name.toUpperCase()), h('div', { class: 'tiny' }, 'WORKLIFE · CERTIFICADO INTERNO'), h('div', { style: { fontWeight: 800, fontSize: '17px', marginTop: '8px' } }, c.name), h('div', { class: 'small' }, `Nivel ${c.tier.name}`), h('div', { class: 'tiny', style: { marginTop: 'auto' } }, `${s.profile.displayName} · dominio ${Math.round(c.level)} · ${c.attempts} casos`)))) : h('div', { class: 'card empty' }, 'Aún no tienes certificados. Se obtienen al demostrar dominio sostenido en una habilidad (mínimo 3 casos y nivel ≥ 40 para bronce).'))));

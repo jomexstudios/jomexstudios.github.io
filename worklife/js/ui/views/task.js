@@ -6,6 +6,7 @@ import { buildExercise, FORMAT_LABEL } from '../exercises.js';
 import { difficultyName } from '../../data/professions.js';
 import { skillName } from '../../progression/skills.js';
 import { clockStr } from '../../core/util.js';
+import { aiExplainButton, aiTextFeedback } from '../ai-widgets.js';
 
 export const STATUS = { pending: ['Pendiente', 'info'], done: ['Completada', 'success'], expired: ['Vencida', 'danger'] };
 const LEVEL_NAME = ['Explicación básica', 'Explicación detallada', 'Explicación en profundidad'];
@@ -108,6 +109,8 @@ export function taskWorkspace(task, opts = {}) {
       children.push(resultBox(task.result, { fixed: opts.fixed || [] }));
       if (task.retryResult) children.push(resultBox(task.retryResult, { title: 'Corrección' }));
       if (opts.correction) children.push(correctionCard(opts.correction, { onAck: opts.onAck, onRetry: opts.onRetrySubmit ? () => draw(true) : null }));
+      if (opts.app && task.result.errors?.length) children.push(aiExplainButton(opts.app, { task: task.title, context: task.context, errors: task.result.errors.slice(0, 5), procedure: task.explanation?.procedure, summary: task.explanation?.summary, norma: task.explanation?.norma }));
+      if (opts.app && task.format === 'compose' && task.answer?.text) children.push(aiTextFeedback(opts.app, task, task.answer.text));
       else if (task.explanation && (opts.practice || task.result.score < 1)) children.push(h('details', { class: 'card flat' }, h('summary', { style: { cursor: 'pointer', fontWeight: 600 } }, 'Ver procedimiento y solución de referencia'),
         h('div', { class: 'stack', style: { marginTop: '10px' } }, task.explanation.summary ? h('div', { class: 'small' }, task.explanation.summary) : null, h('ol', { class: 'small text2', style: { paddingLeft: '20px' } }, (task.explanation.procedure || []).map((p) => h('li', null, p))), task.explanation.norma ? h('div', { class: 'tiny muted' }, 'Referencia: ' + task.explanation.norma) : null)));
       if (task.status === 'done' && w.reveal) setTimeout(() => w.reveal(task.result), 0);

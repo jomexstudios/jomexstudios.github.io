@@ -4,14 +4,15 @@ import { h, icon, avatar, modal, toast, confirmDialog, scoreRing, PRIO_LABEL, PR
 import { taskWorkspace, STATUS, correctionCard } from './task.js';
 import { renderDocument } from '../documents.js';
 import { bars } from '../charts.js';
-import { clockIn, clockOut } from '../../engine/lifecycle.js';
-import { openEmail, toggleEmailFlag, replyEmail, startTask, requestHelp, submitTask, retryTask, ackCorrection, resolveIncident, attendMeeting, chatChoose, routineWork, ctxFor, charState } from '../../engine/actions.js';
+import { clockOut } from '../../engine/lifecycle.js';
+import { perform, startDay, dayLog } from '../../engine/replay.js';
+import { ctxFor, charState } from '../../engine/actions.js';
 import { getProfession, getLevel, difficultyName } from '../../data/professions.js';
 import { getCompany, companyCast } from '../../data/companies.js';
 import { DIMENSIONS } from '../../evaluation/performance.js';
 import { promotionStatus, activeWarnings } from '../../progression/career.js';
 import { clockStr, eur, eur0, dateLong, workdayDate, seniorityStr } from '../../core/util.js';
-import { DAY_START } from '../../engine/workday.js';
+import { aiChatBox } from '../ai-widgets.js';
 
 const TABS = [
   { id: 'resumen', label: 'Resumen', icon: 'office' },
@@ -80,7 +81,7 @@ function beforeClockIn(app, main) {
 }
 
 function doClockIn(app) {
-  app.act((s) => { clockIn(s); return []; });
+  app.act((s) => { startDay(s); return []; });
   toast('Has fichado a las 09:00. Revisa el correo y organiza tu jornada.', { kind: 'success', iconName: 'clock', title: 'Entrada registrada' });
   app.navigate('oficina/resumen');
 }
@@ -142,7 +143,7 @@ function workdayView(app, main, params) {
         wd.meetings.map((m) => h('div', { class: 'mark meeting', title: `${m.title} · ${clockStr(m.at)}`, style: { left: ((m.at - wd.startClock) / (wd.endClock - wd.startClock)) * 100 + '%' } })),
         wd.tasks.filter((t) => t.deadline && t.status === 'pending' && t.availableAt <= wd.clock).map((t) => h('div', { class: 'mark', title: `Plazo: ${t.title} · ${clockStr(t.deadline)}`, style: { left: Math.min(100, ((t.deadline - wd.startClock) / (wd.endClock - wd.startClock)) * 100) + '%' } }))),
       h('div', { class: 'row' },
-        h('button', { class: 'btn sm', disabled: ended, title: 'Avanza el reloj hasta el siguiente acontecimiento haciendo trabajo de rutina', onclick: () => { app.act((x) => routineWork(x)); } }, icon('coffee', 15), 'Trabajo de rutina'),
+        h('button', { class: 'btn sm', disabled: ended, title: 'Avanza el reloj hasta el siguiente acontecimiento haciendo trabajo de rutina', onclick: () => { app.act((x) => perform(x, 'routineWork')); } }, icon('coffee', 15), 'Trabajo de rutina'),
         h('button', { class: 'btn sm ' + (wd.clock >= wd.endClock ? 'success' : ''), id: 'btn-clockout', onclick: () => doClockOut(app) }, icon('logout', 15), 'Fichar salida'))),
     h('div', { class: 'pill-tabs', role: 'tablist' }, TABS.map((t) => h('button', { role: 'tab', 'aria-selected': tab === t.id ? 'true' : 'false', onclick: () => app.navigate('oficina/' + t.id) }, icon(t.icon, 15), t.label, counts[t.id] ? h('span', { class: 'badge ' + (t.id === 'correcciones' ? 'warning' : 'accent') }, counts[t.id]) : null))));
   const incBanner = openInc.length ? h('div', { class: 'callout warning', style: { alignItems: 'center' } }, icon('alert', 18), h('div', { class: 'grow small' }, h('strong', null, openInc.length === 1 ? 'Requiere tu atención: ' : `${openInc.length} asuntos requieren tu atención: `), openInc.map((i) => i.title).join(' · ')), h('button', { class: 'btn sm primary', onclick: () => incidentModal(app, openInc[0].id) }, 'Atender')) : null;
@@ -159,9 +160,16 @@ async function doClockOut(app) {
     const msg = [wd.clock < wd.endClock ? `Son las ${clockStr(wd.clock)} y tu jornada termina a las ${clockStr(wd.endClock)}: salir antes penaliza la evaluación de tiempo.` : null, pendingMand ? `Tienes ${pendingMand} tarea(s) obligatoria(s) sin completar.` : null].filter(Boolean).join(' ');
     if (!(await confirmDialog('¿Fichar la salida?', msg + ' Lo que quede pendiente tendrá consecuencias.', { ok: 'Fichar salida', danger: true }))) return;
   }
+  const log = dayLog(app.save);
   const report = app.act((s) => clockOut(s), { silent: true, rerender: false });
   app.navigate('oficina');
   if (report) showReport(app, report);
+  if (report && log && app.online?.connected()) {
+    app.online.submitDay(log, { name: app.save.profile.displayName, claimed: report.evaluation.score }).then((r) => {
+      if (r?.accepted) toast(`Jornada validada por el servidor (${r.score}). Ranking online actualizado.`, { kind: 'success', iconName: 'shield' });
+      else if (r) toast('El servidor no ha validado la jornada: ' + (r.reason || 'datos incoherentes'), { kind: 'warning', iconName: 'shield' });
+    });
+  }
 }
 
 // ---- Resumen
@@ -202,7 +210,7 @@ function mailTab(app, wd, params) {
   const list = all.filter((e) => (filter === 'entrada' ? !e.archived : filter === 'importantes' ? e.important : filter === 'pendientes' ? e.pending || (e.requiresReply && !e.replied) : e.archived));
   const selId = params[1];
   const sel = all.find((e) => e.id === selId);
-  if (sel && !sel.read) { app.act((s) => openEmail(s, sel.id), { rerender: false }); }
+  if (sel && !sel.read) { app.act((s) => perform(s, 'openEmail', sel.id), { rerender: false }); }
   const ws = h('div', { class: 'workspace' + (sel ? ' has-detail' : '') },
     h('div', { class: 'pane list-pane' }, h('div', { class: 'pane-head' }, h('div', { class: 'pill-tabs' }, [['entrada', 'Entrada'], ['pendientes', 'Pendientes'], ['importantes', 'Importantes'], ['archivo', 'Archivo']].map(([id, l]) => h('button', { 'aria-selected': filter === id ? 'true' : 'false', onclick: () => { app._mailFilter = id; app.render(); } }, l)))),
       h('div', { class: 'scroll' }, list.length ? list.map((e) => emailRow(app, e, e.id === selId)) : h('div', { class: 'empty small' }, icon('mail', 28, { class: 'icon' }), h('div', null, 'No hay correos aquí.')))),
@@ -217,16 +225,16 @@ function emailDetail(app, e, wd) {
   const replyArea = h('div');
   const showCompose = () => {
     const ta = h('textarea', { class: 'input', placeholder: 'Escribe tu respuesta (saludo, respuesta concreta, próximo paso y despedida)…' });
-    replyArea.replaceChildren(h('div', { class: 'stack' }, ta, h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => { if (ta.value.trim().split(/\s+/).length < 5) return toast('La respuesta es demasiado breve.', { kind: 'warning' }); const r = app.act((s) => replyEmail(s, e.id, { text: ta.value })); toast(r.feedback, { kind: r.score >= 0.8 ? 'success' : 'warning', title: `Respuesta enviada · ${Math.round(r.score * 100)}` }); } }, icon('send', 16), 'Enviar'), h('button', { class: 'btn ghost', onclick: () => replyArea.replaceChildren() }, 'Cancelar'))));
+    replyArea.replaceChildren(h('div', { class: 'stack' }, ta, h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => { if (ta.value.trim().split(/\s+/).length < 5) return toast('La respuesta es demasiado breve.', { kind: 'warning' }); const r = app.act((s) => perform(s, 'replyEmail', e.id, { text: ta.value })); toast(r.feedback, { kind: r.score >= 0.8 ? 'success' : 'warning', title: `Respuesta enviada · ${Math.round(r.score * 100)}` }); } }, icon('send', 16), 'Enviar'), h('button', { class: 'btn ghost', onclick: () => replyArea.replaceChildren() }, 'Cancelar'))));
     ta.focus();
   };
-  const quick = e.reply && !e.replied ? h('div', { class: 'stack' }, h('h4', { class: 'muted' }, e.phishing ? '¿Qué haces con este correo?' : e.reply.prompt || 'Responder'), h('div', { class: 'col', style: { gap: '8px' } }, e.reply.options.map((o) => h('button', { class: 'check', style: { textAlign: 'left', background: 'none' }, onclick: () => { const r = app.act((s) => replyEmail(s, e.id, { optionId: o.id })); toast(r.feedback || 'Hecho.', { kind: r.score >= 0.8 ? 'success' : r.score >= 0.5 ? 'warning' : 'danger', title: e.phishing ? 'Seguridad' : `Respuesta · ${Math.round(r.score * 100)}` }); } }, h('span', null, o.text)))),
+  const quick = e.reply && !e.replied ? h('div', { class: 'stack' }, h('h4', { class: 'muted' }, e.phishing ? '¿Qué haces con este correo?' : e.reply.prompt || 'Responder'), h('div', { class: 'col', style: { gap: '8px' } }, e.reply.options.map((o) => h('button', { class: 'check', style: { textAlign: 'left', background: 'none' }, onclick: () => { const r = app.act((s) => perform(s, 'replyEmail', e.id, { optionId: o.id })); toast(r.feedback || 'Hecho.', { kind: r.score >= 0.8 ? 'success' : r.score >= 0.5 ? 'warning' : 'danger', title: e.phishing ? 'Seguridad' : `Respuesta · ${Math.round(r.score * 100)}` }); } }, h('span', null, o.text)))),
     !e.phishing ? h('button', { class: 'btn sm ghost', onclick: showCompose }, icon('reply', 15), 'Redactar una respuesta propia') : null) : null;
   return h('div', { class: 'detail stack' },
     h('div', { class: 'row' }, h('button', { class: 'btn ghost sm', onclick: () => app.navigate('oficina/correo') }, icon('arrowLeft', 15), 'Bandeja'), h('span', { class: 'grow' }),
-      h('button', { class: 'btn ghost icon-btn', title: 'Importante', 'aria-pressed': e.important ? 'true' : 'false', onclick: () => app.act((s) => { toggleEmailFlag(s, e.id, 'important'); return []; }) }, icon('star', 17)),
-      h('button', { class: 'btn ghost icon-btn', title: 'Marcar como pendiente', 'aria-pressed': e.pending ? 'true' : 'false', onclick: () => app.act((s) => { toggleEmailFlag(s, e.id, 'pending'); return []; }) }, icon('flag', 17)),
-      h('button', { class: 'btn ghost icon-btn', title: e.archived ? 'Devolver a la bandeja' : 'Archivar', onclick: () => { app.act((s) => { toggleEmailFlag(s, e.id, 'archived'); return []; }, { rerender: false }); app.navigate('oficina/correo'); } }, icon('archive', 17))),
+      h('button', { class: 'btn ghost icon-btn', title: 'Importante', 'aria-pressed': e.important ? 'true' : 'false', onclick: () => app.act((s) => { perform(s, 'toggleEmailFlag', e.id, 'important'); return []; }) }, icon('star', 17)),
+      h('button', { class: 'btn ghost icon-btn', title: 'Marcar como pendiente', 'aria-pressed': e.pending ? 'true' : 'false', onclick: () => app.act((s) => { perform(s, 'toggleEmailFlag', e.id, 'pending'); return []; }) }, icon('flag', 17)),
+      h('button', { class: 'btn ghost icon-btn', title: e.archived ? 'Devolver a la bandeja' : 'Archivar', onclick: () => { app.act((s) => { perform(s, 'toggleEmailFlag', e.id, 'archived'); return []; }, { rerender: false }); app.navigate('oficina/correo'); } }, icon('archive', 17))),
     h('h2', null, e.subject),
     h('div', { class: 'row' }, avatar(e.from), h('div', { class: 'grow' }, h('div', null, h('strong', null, e.from?.name || '—'), h('span', { class: 'muted small' }, ' · ' + (e.from?.title || ''))), h('div', { class: 'tiny muted' }, `${date.toLocaleDateString('es-ES')} · ${clockStr(e.at)}`)),
       h('span', { class: 'badge ' + (PRIO_BADGE[e.priority] || '') }, 'Prioridad ' + (PRIO_LABEL[e.priority] || e.priority).toLowerCase())),
@@ -258,7 +266,7 @@ function tasksTab(app, wd, params) {
   const all = visibleTasks(wd).slice().sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || (b.mandatory - a.mandatory) || ((a.deadline || 9999) - (b.deadline || 9999)));
   const list = all.filter((t) => (filter === 'pendientes' ? t.status === 'pending' : filter === 'hechas' ? t.status !== 'pending' : true));
   const sel = all.find((t) => t.id === params[1]);
-  if (sel && sel.status === 'pending' && !sel.startedReal) app.act((s) => { startTask(s, sel.id); return []; }, { rerender: false });
+  if (sel && sel.status === 'pending' && !sel.startedReal) app.act((s) => { perform(s, 'startTask', sel.id); return []; }, { rerender: false });
   const upcoming = wd.tasks.filter((t) => t.availableAt > wd.clock && !t.hiddenUntilIncident).length;
   return h('div', { class: 'workspace' + (sel ? ' has-detail' : '') },
     h('div', { class: 'pane list-pane' }, h('div', { class: 'pane-head' }, h('div', { class: 'pill-tabs' }, [['pendientes', 'Pendientes'], ['hechas', 'Hechas'], ['todas', 'Todas']].map(([id, l]) => h('button', { 'aria-selected': filter === id ? 'true' : 'false', onclick: () => { app._taskFilter = id; app.render(); } }, l)))),
@@ -270,11 +278,11 @@ function tasksTab(app, wd, params) {
 function taskDetail(app, t, wd) {
   const cor = wd.corrections.find((c) => c.taskId === t.id);
   return taskWorkspace(t, {
-    clock: wd.clock, help: app._help?.[t.id], fixed: app._fixed?.[t.id] || [],
+    app, clock: wd.clock, help: app._help?.[t.id], fixed: app._fixed?.[t.id] || [],
     onDraft: (answer) => app.store.update((s) => { const x = s.workday?.tasks.find((y) => y.id === t.id); if (x) x.draft = answer; }, { silent: true }),
-    onHelp: () => { const r = app.act((s) => requestHelp(s, t.id), { rerender: false }); app._help = { ...(app._help || {}), [t.id]: r }; app.render(); },
+    onHelp: () => { const r = app.act((s) => perform(s, 'requestHelp', t.id), { rerender: false }); app._help = { ...(app._help || {}), [t.id]: r }; app.render(); },
     onSubmit: (answer) => {
-      const r = app.act((s) => submitTask(s, t.id, answer), { rerender: false });
+      const r = app.act((s) => perform(s, 'submitTask', t.id, answer), { rerender: false });
       if (!r) return;
       app._fixed = { ...(app._fixed || {}), [t.id]: r.fixed };
       const pct = Math.round(r.result.score * 100);
@@ -282,8 +290,8 @@ function taskDetail(app, t, wd) {
       app.render();
     },
     correction: cor,
-    onAck: cor ? () => app.act((s) => ackCorrection(s, cor.id)) : null,
-    onRetrySubmit: cor && cor.canRetry && !cor.retried ? (answer) => { const r = app.act((s) => retryTask(s, t.id, answer), { rerender: false }); if (r) toast(r.result.score >= 0.85 ? 'Corrección aceptada. Así sí.' : 'La corrección aún tiene errores; quedan anotados para repasar.', { kind: r.result.score >= 0.85 ? 'success' : 'warning', title: `Corrección · ${Math.round(r.result.score * 100)}` }); app.act((s) => { const c = s.workday.corrections.find((x) => x.id === cor.id); if (c && !c.seen) return ackCorrection(s, c.id); return []; }); } : null,
+    onAck: cor ? () => app.act((s) => perform(s, 'ackCorrection', cor.id)) : null,
+    onRetrySubmit: cor && cor.canRetry && !cor.retried ? (answer) => { const r = app.act((s) => perform(s, 'retryTask', t.id, answer), { rerender: false }); if (r) toast(r.result.score >= 0.85 ? 'Corrección aceptada. Así sí.' : 'La corrección aún tiene errores; quedan anotados para repasar.', { kind: r.result.score >= 0.85 ? 'success' : 'warning', title: `Corrección · ${Math.round(r.result.score * 100)}` }); app.act((s) => { const c = s.workday.corrections.find((x) => x.id === cor.id); if (c && !c.seen) return perform(s, 'ackCorrection', c.id); return []; }); } : null,
   });
 }
 
@@ -305,7 +313,7 @@ function meetingModal(app, id) {
     app.save.workday.clock < m.at ? h('div', { class: 'callout small' }, icon('clock', 16), `El reloj avanzará hasta las ${clockStr(m.at)} y la reunión ocupará ${m.duration} min.`) : null,
     h('ul', { class: 'small text2', style: { paddingLeft: '18px' } }, m.agenda.map((a) => h('li', null, a))),
     h('div', { class: 'bubble' }, m.decision.prompt),
-    h('div', { class: 'col', style: { gap: '8px' } }, m.decision.options.map((o) => h('button', { class: 'check', style: { textAlign: 'left', background: 'none' }, onclick: () => { close(); const r = app.act((s) => attendMeeting(s, id, o.id)); toast(r.feedback || 'Reunión terminada.', { kind: r.score >= 0.8 ? 'success' : 'warning', title: r.late ? 'Has llegado tarde' : 'Reunión terminada' }); } }, o.text)))) });
+    h('div', { class: 'col', style: { gap: '8px' } }, m.decision.options.map((o) => h('button', { class: 'check', style: { textAlign: 'left', background: 'none' }, onclick: () => { close(); const r = app.act((s) => perform(s, 'attendMeeting', id, o.id)); toast(r.feedback || 'Reunión terminada.', { kind: r.score >= 0.8 ? 'success' : 'warning', title: r.late ? 'Has llegado tarde' : 'Reunión terminada' }); } }, o.text)))) });
 }
 
 // ---- Equipo
@@ -318,12 +326,13 @@ function teamTab(app, wd) {
       const node = c.nodes[c.node];
       return h('div', { class: 'card stack' }, h('div', { class: 'row' }, avatar(c.person), h('div', { class: 'grow' }, h('strong', null, c.person?.name), h('div', { class: 'tiny muted' }, c.person?.title)), h('span', { class: 'badge ' + (c.status === 'active' ? 'accent' : '') }, c.status === 'active' ? 'Esperando tu respuesta' : 'Terminada')),
         h('div', { class: 'chat' }, c.transcript.map((m) => h('div', { class: 'msg' + (m.from === 'me' ? ' me' : '') }, h('div', { class: 'bubble small' + (m.from === 'me' ? ' me' : '') }, m.text)))),
-        c.status === 'active' && node?.options?.length ? h('div', { class: 'col', style: { gap: '6px' } }, node.options.map((o, i) => h('button', { class: 'check', style: { textAlign: 'left', background: 'none' }, onclick: () => app.act((x) => chatChoose(x, c.id, i)) }, o.text))) : null);
+        c.status === 'active' && node?.options?.length ? h('div', { class: 'col', style: { gap: '6px' } }, node.options.map((o, i) => h('button', { class: 'check', style: { textAlign: 'left', background: 'none' }, onclick: () => app.act((x) => perform(x, 'chatChoose', c.id, i)) }, o.text))) : null);
     }) : h('div', { class: 'card empty' }, icon('message', 30, { class: 'icon' }), h('div', null, 'Nadie te ha escrito todavía. Tus compañeros te hablarán a lo largo del día.'))),
     h('div', { class: 'card' }, h('h3', { style: { marginBottom: '10px' } }, 'Tu equipo'), h('div', { class: 'stack' }, Object.entries(ctx.cast).map(([role, p]) => {
       const st = charState(s, p.id, role);
       return h('div', { class: 'row top' }, avatar(p, 'sm'), h('div', { class: 'grow' }, h('div', { class: 'small', style: { fontWeight: 620 } }, p.name), h('div', { class: 'tiny muted' }, p.title), h('div', { class: 'progress ' + (st.relation >= 30 ? 'success' : st.relation < 0 ? 'danger' : ''), style: { marginTop: '5px' }, title: `Relación: ${st.relation}` }, h('span', { style: { width: Math.max(3, (st.relation + 100) / 2) + '%' } })),
-        st.memory?.length ? h('div', { class: 'tiny muted', style: { marginTop: '3px' } }, 'Recuerda: ', st.memory[st.memory.length - 1].text) : null));
+        st.memory?.length ? h('div', { class: 'tiny muted', style: { marginTop: '3px' } }, 'Recuerda: ', st.memory[st.memory.length - 1].text) : null,
+        app.ai?.enabled() ? h('button', { class: 'btn sm ghost', style: { marginTop: '4px' }, onclick: (e) => { e.currentTarget.replaceWith(aiChatBox(app, p, { company: ctx.company.name, role, relation: st.relation, memory: (st.memory || []).slice(-4).map((m) => m.text), clock: clockStr(wd.clock) })); } }, icon('message', 14), 'Hablar') : null));
     }))));
 }
 
@@ -333,7 +342,7 @@ function correctionsTab(app, wd) {
   return h('div', { class: 'stack-lg' }, wd.corrections.slice().reverse().map((c) => {
     const t = wd.tasks.find((x) => x.id === c.taskId);
     return h('div', { class: 'stack' }, h('div', { class: 'row' }, h('span', { class: 'small muted grow' }, 'Sobre: ', h('strong', null, t?.title)), h('button', { class: 'btn sm ghost', onclick: () => app.navigate('oficina/tareas/' + c.taskId) }, 'Abrir tarea', icon('chevronRight', 14))),
-      correctionCard(c, { onAck: () => app.act((s) => ackCorrection(s, c.id)), onRetry: c.canRetry && !c.retried ? () => app.navigate('oficina/tareas/' + c.taskId) : null }));
+      correctionCard(c, { onAck: () => app.act((s) => perform(s, 'ackCorrection', c.id)), onRetry: c.canRetry && !c.retried ? () => app.navigate('oficina/tareas/' + c.taskId) : null }));
   }));
 }
 
@@ -344,6 +353,6 @@ function incidentModal(app, id) {
   if (!i || i.resolved) return;
   modal({ title: i.title, subtitle: `${clockStr(wd.clock)} · ${i.fromPerson?.title || ''}`, iconEl: avatar(i.fromPerson), dismissable: true, body: (close) => h('div', { class: 'stack' },
     h('div', { class: 'bubble' }, i.text),
-    i.taskId ? h('div', { class: 'stack' }, h('p', { class: 'small text2' }, 'Este asunto se convierte en una tarea que debes resolver.'), h('button', { class: 'btn primary', onclick: () => { close(); const r = app.act((s) => resolveIncident(s, id), { rerender: false }); app.navigate('oficina/tareas/' + r.taskId); } }, icon('arrowRight', 16), 'Atender ahora'))
-      : h('div', { class: 'col', style: { gap: '8px' } }, i.options.map((o) => h('button', { class: 'check', style: { textAlign: 'left', background: 'none' }, onclick: () => { close(); const r = app.act((s) => resolveIncident(s, id, o.id)); if (r.feedback) toast(r.feedback, { kind: r.score >= 0.8 ? 'success' : r.score >= 0.5 ? 'warning' : 'danger', title: 'Incidencia resuelta' }); } }, o.text)))) });
+    i.taskId ? h('div', { class: 'stack' }, h('p', { class: 'small text2' }, 'Este asunto se convierte en una tarea que debes resolver.'), h('button', { class: 'btn primary', onclick: () => { close(); const r = app.act((s) => perform(s, 'resolveIncident', id), { rerender: false }); app.navigate('oficina/tareas/' + r.taskId); } }, icon('arrowRight', 16), 'Atender ahora'))
+      : h('div', { class: 'col', style: { gap: '8px' } }, i.options.map((o) => h('button', { class: 'check', style: { textAlign: 'left', background: 'none' }, onclick: () => { close(); const r = app.act((s) => perform(s, 'resolveIncident', id, o.id)); if (r.feedback) toast(r.feedback, { kind: r.score >= 0.8 ? 'success' : r.score >= 0.5 ? 'warning' : 'danger', title: 'Incidencia resuelta' }); } }, o.text)))) });
 }
