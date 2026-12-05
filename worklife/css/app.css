@@ -295,7 +295,8 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border: 1px s
 /* ---------- Intros de arranque ---------- */
 .intro { position: fixed; inset: 0; z-index: 9999; background: #000; overflow: hidden; transition: opacity .45s ease; }
 .intro.out { opacity: 0; pointer-events: none; }
-.intro-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.intro-jomex { position: absolute; left: 50%; top: 50%; width: min(62vw, 62vh, 420px); height: auto; transform: translate(-50%, -50%); opacity: 0; transition: opacity .6s ease; }
+.intro-jomex.in { opacity: 1; }
 .intro-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .intro-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .intro-fill { position: absolute; border-radius: 999px; background: linear-gradient(90deg, #00b0ff 0%, #00b3ff 78%, #3ccbff 100%); box-shadow: 0 0 14px rgba(0, 179, 255, .55), 6px 0 18px rgba(0, 179, 255, .35); }

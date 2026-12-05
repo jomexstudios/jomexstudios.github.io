@@ -1,13 +1,9 @@
-// Intros de arranque: 1) JOMEX Studios  2) WORKLIFE con barra de carga animada de 0 a 100.
+// Intros de arranque: 1) JOMEX Studios (pantalla negra con el logo)  2) WORKLIFE con barra de carga animada de 0 a 100.
 // Las imágenes ocupan toda la pantalla (sin franjas laterales ni arriba/abajo): se escalan a «cover».
 
-// Intro de JOMEX Studios: se usa el primer fichero que exista.
-const JOMEX_SOURCES = [
-  { type: 'video', src: 'img/intro-jomex.mp4' },
-  { type: 'image', src: 'img/intro-jomex.png' },
-  { type: 'image', src: 'img/intro-jomex.jpg' },
-];
-const JOMEX_IMAGE_MS = 2200;
+// Intro de JOMEX Studios: pantalla negra con el logo del estudio, igual que en el resto de apps.
+const JOMEX_LOGO = 'img/jomex-logo.png';
+const JOMEX_MS = 2200;
 
 // Imagen de la intro de WORKLIFE (941×1672) y posición de su barra de carga en píxeles de la imagen.
 const W = 941, H = 1672;
@@ -34,30 +30,16 @@ function loadImage(src) {
   return new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 }
 
-function loadVideo(src) {
-  return new Promise((ok) => {
-    const v = document.createElement('video');
-    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.setAttribute('playsinline', '');
-    v.oncanplay = () => ok(v); v.onerror = () => ok(null); v.src = src;
-    setTimeout(() => ok(null), 4000);
-  });
-}
-
 async function jomexIntro() {
-  for (const s of JOMEX_SOURCES) {
-    const media = s.type === 'video' ? await loadVideo(s.src) : await loadImage(s.src);
-    if (!media) continue;
-    const el = layer();
-    media.className = 'intro-cover';
-    el.append(media);
-    if (s.type === 'video') {
-      await new Promise((done) => { media.onended = done; media.play().catch(done); setTimeout(done, 15000); });
-    } else {
-      await wait(JOMEX_IMAGE_MS);
-    }
-    await fadeOut(el);
-    return;
-  }
+  const logo = await loadImage(JOMEX_LOGO);
+  if (!logo) return;
+  const el = layer();
+  logo.className = 'intro-jomex';
+  logo.alt = 'JOMEX Studios';
+  el.append(logo);
+  requestAnimationFrame(() => requestAnimationFrame(() => logo.classList.add('in')));
+  await wait(JOMEX_MS);
+  await fadeOut(el);
 }
 
 async function worklifeIntro(ready) {
