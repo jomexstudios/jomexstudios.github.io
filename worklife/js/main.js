@@ -14,6 +14,7 @@ import { practiceView } from './ui/views/practice.js';
 import { settingsView } from './ui/views/settings.js';
 import { h } from './ui/dom.js';
 import { createOnline } from './online/online.js';
+import { playIntros } from './ui/intro.js';
 
 const adapter = new LocalStorageAdapter();
 const store = createStore(adapter);
@@ -29,6 +30,7 @@ const session = auth.current();
 if (session) store.load(session.id) || store.init(session.id, { displayName: session.displayName });
 document.documentElement.dataset.theme = store.state?.settings.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
 
+playIntros();
 try { app.render(); } catch (e) { showFatal(e); }
 window.addEventListener('error', (e) => console.error(e.error || e.message));
 
